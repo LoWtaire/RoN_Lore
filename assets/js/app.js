@@ -4,15 +4,31 @@
 //  Each mission: name, date, thumb (URL or local path), tags[], brief, civilians[], suspects[], evidence[]
 // ═══════════════════════════════════════════════════════════════
 function mission(name, tags = [], options = {}) {
+  const wiki = globalThis.WIKI_MISSION_DATA?.[name] || {};
   return {
     name,
-    date: options.date || "",
+    date: options.date || wiki.date || "",
     thumb: options.thumb || "",
     tags,
-    brief: options.brief || "",
-    civilians: options.civilians || [],
-    suspects: options.suspects || [],
-    evidence: options.evidence || []
+    brief: options.brief || wiki.brief || "",
+    synopsis: wiki.synopsis || "",
+    objectives: wiki.objectives || "",
+    calls: wiki.calls || "",
+    media: wiki.media || "",
+    mapNotes: wiki.mapNotes || "",
+    story: wiki.story || "",
+    mediaTranscript: wiki.mediaTranscript || "",
+    time: options.time || wiki.time || "",
+    civilians: options.civilians || wiki.civilians || [],
+    suspects: options.suspects || wiki.suspects || [],
+    evidence: options.evidence || wiki.evidence || [],
+    siteName: options.siteName || wiki.siteName || name,
+    location: options.location || wiki.location || "",
+    caseName: options.caseName || wiki.caseName || "",
+    faction: options.faction || wiki.faction || "",
+    wikiUrl: wiki.wikiUrl || "",
+    wikiRevision: wiki.wikiRevision || null,
+    translations: wiki.translations || {}
   };
 }
 

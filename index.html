@@ -110,7 +110,7 @@
 
     <main class="archive-main" id="archive-main-content">
       <div class="archive-viewer-toolbar">
-        <strong>Affichage du rapport</strong>
+        <div class="archive-viewer-heading"><strong>Affichage du rapport</strong><button id="archive-language-toggle" class="archive-language-toggle" type="button" role="switch" aria-checked="false" title="Afficher la traduction du rapport"><span class="archive-language-switch" aria-hidden="true"></span><span id="archive-language-label">Original · EN</span></button></div>
         <div><span>Page</span><button id="archive-page-control" type="button" title="Page suivante">1</button><span>/ 6</span><span class="archive-tool-divider"></span><button id="archive-zoom-control" type="button">100%</button><button id="archive-edit-control" type="button" data-admin-only hidden><span class="material-symbols-outlined" aria-hidden="true">edit_document</span> Éditer</button><button id="archive-print-control" type="button"><span class="material-symbols-outlined" aria-hidden="true">print</span> Imprimer</button><button id="archive-toolbar-export" type="button"><span class="material-symbols-outlined" aria-hidden="true">download</span> Exporter</button></div>
         <button id="archive-fit-control" type="button"><span class="material-symbols-outlined" aria-hidden="true">fit_screen</span> Ajuster à la largeur</button>
       </div>
@@ -126,7 +126,7 @@
         <div class="archive-report-grid">
           <section><h3>1. Briefing opérationnel</h3><p id="archive-summary">Intervention tactique menée suite à des informations faisant état d’activités liées au trafic de stupéfiants et au blanchiment d’argent. L’objectif était de sécuriser les lieux, appréhender les suspects et collecter des preuves exploitables.</p></section>
           <section><h3>4. Résultats</h3><table><tbody><tr><th>Suspects appréhendés</th><td id="archive-suspect-count">18</td></tr><tr><th>Civils sécurisés</th><td id="archive-civilian-count">11</td></tr><tr><th>Aucune victime</th><td>0</td></tr><tr><th>Officiers blessés</th><td>0</td></tr><tr><th>Preuves saisies</th><td>Oui</td></tr></tbody></table></section>
-          <section><h3>2. Lieu</h3><div class="archive-form-row"><span>Établissement</span><strong id="archive-location-name">Thank You, Come Again</strong><span>Adresse</span><strong>3761 Strawberry Ave, Los Sueños, LS 90037</strong></div></section>
+          <section><h3>2. Lieu</h3><div class="archive-form-row"><span>Établissement</span><strong id="archive-location-name">Thank You, Come Again</strong><span>Adresse</span><strong id="archive-location-address">NON RENSEIGNÉE</strong></div></section>
           <section><h3>5. Classification & diffusion</h3><div class="archive-form-row"><span>Niveau</span><strong class="archive-red">Confidentiel · LSPD</strong><span>Diffusion</span><strong>Restreinte aux unités autorisées et au parquet.</strong></div></section>
           <section><h3>3. Unités engagées</h3><ul><li>LSPD SWAT — Équipe Alpha-2</li><li>LSPD Narcotics Division — Équipe d’appui</li><li>LSPD Patrol — Périmètre et circulation</li></ul></section>
           <section class="archive-approval"><h3>6. Approbation</h3><p>Superviseur : <strong>Cmdr. Elias Porter</strong><span class="archive-signature">E. Porter</span></p><p>Date : <strong>24/07/2026</strong></p></section>
@@ -367,6 +367,7 @@
       <div class="settings-nav">
         <div class="settings-nav-label">Configuration</div>
         <button class="settings-tab" type="button" data-settings-page="tags" data-admin-only hidden><span class="material-symbols-outlined" aria-hidden="true">sell</span> Tags</button>
+        <button class="settings-tab" type="button" data-settings-page="language"><span class="material-symbols-outlined" aria-hidden="true">translate</span> Langue</button>
         <button class="settings-tab active" type="button" data-settings-page="legal"><span class="material-symbols-outlined" aria-hidden="true">gavel</span> Mentions légales</button>
         <div class="settings-nav-label">Accès système</div>
         <button class="settings-tab" type="button" data-settings-page="login"><span class="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span> Connexion</button>
@@ -375,6 +376,15 @@
         <div id="settings-page-tags" class="settings-page" data-admin-only hidden>
           <div id="settings-summary" class="settings-summary"></div>
           <div id="tag-summary-list" class="tag-summary-list"></div>
+        </div>
+        <div id="settings-page-language" class="settings-page">
+          <div class="settings-summary">Langue des rapports</div>
+          <div class="tuto-card archive-language-settings">
+            <h3>Traduction d’affichage</h3>
+            <p>Le document original reste en anglais. Cette préférence définit la langue utilisée lorsque le mode « Traduit » est activé dans le lecteur de rapport.</p>
+            <label class="edit-label" for="archive-translation-language">Langue de traduction</label>
+            <select id="archive-translation-language" class="edit-input"><option value="fr">Français</option></select>
+          </div>
         </div>
         <div id="settings-page-legal" class="settings-page active">
           <div class="settings-summary">Mentions légales</div>
@@ -398,6 +408,10 @@
             <section>
               <h3>Lien vers le site du jeu</h3>
               <p><a href="https://voidinteractive.net/ready-or-not/">https://voidinteractive.net/ready-or-not/</a></p>
+            </section>
+            <section>
+              <h3>Sources communautaires</h3>
+              <p>Les informations factuelles condensées des rapports proviennent du <a href="https://ready-or-not.fandom.com/wiki/Ready_or_Not">Ready or Not Wiki sur Fandom</a>, contenu communautaire distribué sous licence CC BY-SA. Chaque mission importée conserve également l’adresse de sa page source.</p>
             </section>
           </div>
         </div>
@@ -557,6 +571,7 @@
   </section>
 </div>
 
+<script src="assets/js/wiki-mission-data.js"></script>
 <script src="assets/js/app.js"></script>
 <script src="assets/js/archive-ui.js"></script>
 </body>

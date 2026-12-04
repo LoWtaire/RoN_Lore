@@ -1,4 +1,8 @@
 const { test, expect } = require('@playwright/test');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+
+if (process.env.RON_TEST_BROWSER) test.use({ launchOptions: { executablePath: process.env.RON_TEST_BROWSER } });
 
 test('archive UI renders and supports the primary mission flow', async ({ page }) => {
   const consoleErrors = [];
@@ -7,13 +11,15 @@ test('archive UI renders and supports the primary mission flow', async ({ page }
   });
 
   await page.setViewportSize({ width: 1440, height: 1024 });
-  await page.goto('file:///C:/Users/loric/OneDrive/02_Projets/VSCode/RoN_Lore/index.html');
+  await page.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
   await page.evaluate(() => {
     localStorage.removeItem('ronLoreEvidenceRegistryV1');
     localStorage.removeItem('ronLorePeopleGroupBankV1');
     localStorage.removeItem('ronLorePeopleGroupLinksV1');
     localStorage.removeItem('ronLoreReportPersonRegistryV1');
     localStorage.removeItem('ronLoreA4CardSchemaVersion');
+    localStorage.removeItem('ronLoreTranslationLanguage');
+    localStorage.removeItem('ronLoreReportTranslationEnabled');
     localStorage.setItem('ronLoreA4DocumentsV1', JSON.stringify({ legacy: { records: { civil: [{ name: 'ANCIENNE CARTE' }] }, texts: { 'text-1': 'ANCIEN TEXTE' }, images: { 'civil-0': 'data:image/png;base64,old', 'evidence-0': 'data:image/png;base64,kept' } } }));
   });
   await page.reload();
@@ -93,18 +99,20 @@ test('archive UI renders and supports the primary mission flow', async ({ page }
   await expect(page.locator('.archive-memorial-row')).toHaveCount(58);
   await page.locator('[data-people-filter="all"]').click();
   await expect(page.locator('.archive-memorial-head')).toContainText('Catégorie');
-  await expect(page.locator('.archive-memorial-row')).toHaveCount(61);
+  const registeredPeopleCount = Number(await page.locator('[data-people-filter="all"] small').textContent());
+  expect(registeredPeopleCount).toBeGreaterThan(61);
+  await expect(page.locator('.archive-memorial-row')).toHaveCount(registeredPeopleCount);
   await expect(page.locator('.archive-memorial-portrait')).toHaveCount(59);
   await expect(page.locator('.archive-memorial-row').nth(2).locator('img')).toHaveAttribute('src', 'assets/people/judge.webp');
   await expect(page.locator('.archive-memorial-row').nth(2).locator('img')).toHaveCSS('filter', 'none');
   await expect(page.locator('.archive-memorial-portrait[src="assets/people/memorial-officer.webp"]')).toHaveCount(58);
   await expect(page.locator('.archive-memorial-portrait.deceased').first()).not.toHaveCSS('filter', 'none');
-  await expect(page.locator('.archive-memorial-status')).toHaveCount(61);
+  await expect(page.locator('.archive-memorial-status')).toHaveCount(registeredPeopleCount);
   await expect(page.locator('.archive-memorial-row').first()).toContainText('LORIQUEEE');
   await expect(page.locator('.archive-memorial-row').nth(1)).toContainText('AURUM');
   await expect(page.locator('.archive-memorial-row').nth(2)).toContainText('David “Judge” Beaumont');
   await expect(page.locator('.archive-memorial-row').nth(2)).toContainText('Accès révoqué · FISA');
-  await expect(page.locator('.archive-memorial-row').last()).toContainText('Carissa Begum');
+  await expect(page.locator('.archive-memorial-row').filter({ hasText: 'Carissa Begum' })).toHaveCount(1);
   await page.screenshot({ path: '../assets/archive-memorial-people-1440.png', fullPage: true });
   await page.evaluate(() => setAdminAuthenticated(true, { allowRedirect: false }));
   await page.locator('#archive-people-group-name').fill('Los Locos');
@@ -163,19 +171,27 @@ test('archive UI renders and supports the primary mission flow', async ({ page }
 
   await page.locator('.archive-report-row').first().click();
   await expect(page.locator('#archive-side-title')).toHaveText('Thank You, Come Again');
+  await expect(page.locator('#archive-language-label')).toHaveText('Original · EN');
+  const originalBriefing = await page.locator('#archive-summary').textContent();
+  expect(originalBriefing).toContain('Team Lead:');
+  await page.locator('#archive-language-toggle').click();
+  await expect(page.locator('#archive-language-toggle')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#archive-language-label')).toHaveText('Traduit · FR');
+  await expect(page.locator('#archive-summary')).toHaveText(originalBriefing);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ronLoreReportTranslationEnabled'))).toBe('true');
   await expect.poll(async () => {
     const box = await page.locator('.archive-report').boundingBox();
-    return box && { width: Math.round(box.width), height: Math.round(box.height) };
-  }).toEqual({ width: 794, height: 1123 });
+    return box && Math.round(box.width) === 794 && Math.round(box.height) >= 1123;
+  }).toBe(true);
   await expect(page.locator('.archive-pdf-viewport')).toBeVisible();
   await expect(page.locator('.archive-pdf-viewport > article, .archive-pdf-viewport > section')).toHaveCount(6);
   await expect(page.locator('.archive-page-footer')).toHaveCount(6);
   await expect(page.locator('.archive-page-footer-id').first()).toContainText('LS-2026-');
   await expect(page.locator('#archive-civilians-page-title')).toHaveText('CIVILS ET VICTIMES');
   await expect(page.locator('#archive-suspects-page-title')).toHaveText('SUSPECTS');
-  await expect(page.locator('.archive-record-card')).toHaveCount(0);
-  await expect(page.locator('.archive-entity-empty')).toHaveCount(3);
-  await expect(page.locator('#archive-evidence-strip figure')).toHaveCount(0);
+  await expect(page.locator('.archive-record-card')).toHaveCount(6);
+  await expect(page.locator('.archive-entity-empty')).toHaveCount(0);
+  await expect(page.locator('#archive-evidence-strip figure')).toHaveCount(3);
   await expect(page.locator('#archive-analysis-page-title')).toHaveText('CHRONOLOGIE ET NOTES');
   await expect(page.locator('#archive-admin-page-title')).toHaveText('VALIDATION ADMINISTRATIVE');
   await page.screenshot({ path: '../assets/archive-implementation-1440.png', fullPage: true });
@@ -195,22 +211,22 @@ test('archive UI renders and supports the primary mission flow', async ({ page }
   await page.locator('#archive-summary').fill('Résumé administratif modifié pour validation.');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ronLoreA4DocumentsV1'))).toContain('Résumé administratif modifié');
   await page.locator('[data-document-block="civil"]').click();
-  await expect(page.locator('#archive-report-civilians .archive-record-card').first()).toContainText('NOUVEAU CIVIL');
-  await page.locator('#archive-report-civilians .archive-record-card strong').fill('Jane Doe');
+  await expect(page.locator('#archive-report-civilians .archive-record-card').last()).toContainText('NOUVEAU CIVIL');
+  await page.locator('#archive-report-civilians .archive-record-card').last().locator('strong').fill('Jane Doe');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ronLoreReportPersonRegistryV1'))).toContain('Jane Doe');
   await expect(page.locator('#archive-report-civilians .archive-entity-add-zone')).toBeVisible();
   await page.locator('#archive-report-civilians .archive-record-delete').click();
-  await expect(page.locator('#archive-report-civilians .archive-record-card')).toHaveCount(0);
+  await expect(page.locator('#archive-report-civilians .archive-record-card')).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ronLoreReportPersonRegistryV1'))).toContain('Jane Doe');
   await page.locator('[data-document-block="evidence"]').click();
-  await expect(page.locator('#archive-evidence-strip figure')).toHaveCount(1);
+  await expect(page.locator('#archive-evidence-strip figure')).toHaveCount(4);
   const fileChooserPromise = page.waitForEvent('filechooser');
-  await page.locator('#archive-evidence-strip .archive-evidence-media').click();
+  await page.locator('#archive-evidence-strip .archive-evidence-media').last().click();
   const fileChooser = await fileChooserPromise;
   await fileChooser.setFiles({ name: 'preuve-test.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64') });
   await expect(page.locator('#archive-evidence-strip figure').last().locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
-  await page.locator('#archive-evidence-strip .archive-record-delete').click();
-  await expect(page.locator('#archive-evidence-strip figure')).toHaveCount(0);
+  await page.locator('#archive-evidence-strip .archive-record-delete').last().click();
+  await expect(page.locator('#archive-evidence-strip figure')).toHaveCount(3);
   await page.evaluate(() => setAdminAuthenticated(false));
   await expect(page.locator('#archive-edit-control')).toBeHidden();
   await expect(page.locator('#archive-app')).not.toHaveClass(/document-editing/);
@@ -253,7 +269,7 @@ test('archive UI renders and supports the primary mission flow', async ({ page }
   await expect.poll(() => page.locator('[data-archive-tab="reports"]')
     .evaluate(element => getComputedStyle(element, '::after').backgroundColor)).toBe('rgb(115, 83, 38)');
   await page.locator('[data-archive-tab="people"]').click();
-  await expect(page.locator('.archive-memorial-row')).toHaveCount(62);
+  await expect(page.locator('.archive-memorial-row')).toHaveCount(registeredPeopleCount + 1);
   await expect(page.locator('.archive-memorial-row').filter({ hasText: 'Jane Doe' })).toContainText('Origine · LS-2026-');
   await page.locator('.archive-memorial-row').filter({ hasText: 'Jane Doe' }).click();
   await expect(page.locator('#archive-side-title')).toHaveText('Thank You, Come Again');

@@ -30,7 +30,32 @@
   const PEOPLE_GROUP_BANK_KEY = 'ronLorePeopleGroupBankV1';
   const PEOPLE_GROUP_LINKS_KEY = 'ronLorePeopleGroupLinksV1';
   const REPORT_PERSON_REGISTRY_KEY = 'ronLoreReportPersonRegistryV1';
+  const TRANSLATION_LANGUAGE_KEY = 'ronLoreTranslationLanguage';
+  const REPORT_TRANSLATION_KEY = 'ronLoreReportTranslationEnabled';
   const isArchiveAdmin = () => typeof requireAdmin === 'function' && requireAdmin();
+  const translationToggle = document.getElementById('archive-language-toggle');
+  const translationLabel = document.getElementById('archive-language-label');
+  const translationSelect = document.getElementById('archive-translation-language');
+
+  const translationLanguage = () => localStorage.getItem(TRANSLATION_LANGUAGE_KEY) || 'fr';
+  const translationEnabled = () => localStorage.getItem(REPORT_TRANSLATION_KEY) === 'true';
+
+  function displayedMission(mission) {
+    const translated = translationEnabled();
+    const language = translationLanguage();
+    if (translated && mission.translations?.[language]) return { ...mission, ...mission.translations[language] };
+    // Keep the source text when no verified translation exists.
+    return mission;
+  }
+
+  function syncTranslationControls() {
+    const enabled = translationEnabled();
+    const language = translationLanguage();
+    translationToggle?.setAttribute('aria-checked', String(enabled));
+    translationToggle?.setAttribute('title', enabled ? 'Afficher le document original en anglais' : 'Afficher la traduction du rapport');
+    if (translationLabel) translationLabel.textContent = enabled ? `Traduit · ${language.toUpperCase()}` : 'Original · EN';
+    if (translationSelect) translationSelect.value = language;
+  }
 
   function readEvidenceRegistry() {
     try {
@@ -722,6 +747,31 @@
       media.innerHTML = `<img src="${escapeHtml(safeImageSource(source))}" alt="Image personnalisée">`;
     });
     configureEditableTargets();
+    if (!documentEditing) {
+      pdfViewport.querySelectorAll('#archive-summary, .archive-analysis-grid p, #archive-source-attribution p, .archive-record-copy small, #archive-evidence-strip figcaption > span').forEach(formatReportText);
+    }
+  }
+
+  function formatReportText(element) {
+    const text = element.textContent;
+    const lines = text.split('\n');
+    element.replaceChildren();
+    element.classList.add('archive-readable-text');
+    lines.forEach((line, index) => {
+      if (index) element.append(document.createTextNode('\n'));
+      if (!line.trim()) return;
+      const span = document.createElement('span');
+      span.className = 'archive-text-line';
+      const speaker = line.match(/^([^:]{1,26}):\s+(.+)$/);
+      if (line.startsWith('• ')) span.classList.add('archive-text-bullet');
+      if (line.trim().endsWith(':') && line.length < 100) span.classList.add('archive-text-heading');
+      if (speaker && !line.startsWith('• ') && !line.includes(' · ')) {
+        const label = document.createElement('b');
+        label.textContent = `${speaker[1]}: `;
+        span.append(label, document.createTextNode(speaker[2]));
+      } else span.textContent = line;
+      element.append(span);
+    });
   }
 
   function setDocumentEditing(enabled) {
@@ -794,7 +844,7 @@
       const type = event.target.dataset.recordType;
       const index = Number(event.target.dataset.recordIndex);
       state.records ||= {};
-      state.records[type] ||= type === 'evidence' ? [] : getReportPeople(type, type === 'civil' ? activeEntry.mission.civilians : activeEntry.mission.suspects);
+      state.records[type] ||= type === 'evidence' ? (activeEntry.mission.evidence || []).map(item => ({ ...item })) : getReportPeople(type, type === 'civil' ? activeEntry.mission.civilians : activeEntry.mission.suspects);
       if (state.records[type][index]) {
         state.records[type][index][event.target.dataset.recordField] = event.target.textContent;
         if (type === 'civil' || type === 'suspect') syncReportPersonRecord(state.records[type][index], type, state.images?.[`${type}-${index}`]);
@@ -813,6 +863,8 @@
       const state = getCurrentDocumentState();
       const type = deleteButton.dataset.deleteRecord;
       const index = Number(deleteButton.dataset.recordIndex);
+      state.records ||= {};
+      state.records[type] ||= type === 'evidence' ? (activeEntry.mission.evidence || []).map(item => ({ ...item })) : getReportPeople(type, type === 'civil' ? activeEntry.mission.civilians : activeEntry.mission.suspects);
       if (Array.isArray(state.records?.[type])) state.records[type].splice(index, 1);
       saveCurrentDocumentState(state);
       if (type === 'evidence') renderEvidence();
@@ -954,7 +1006,7 @@
   function addEvidenceBlock() {
     const state = getCurrentDocumentState();
     state.records ||= {};
-    state.records.evidence ||= [];
+    state.records.evidence ||= (activeEntry.mission.evidence || []).map(item => ({ ...item }));
     state.records.evidence.push({ name: 'NOUVELLE PREUVE', desc: 'DESCRIPTION DE LA PIÈCE NON RENSEIGNÉE', ref: 'RÉF. NON RENSEIGNÉE', _custom: true });
     saveCurrentDocumentState(state);
     renderEvidence();
@@ -965,7 +1017,7 @@
 
   function renderEvidence() {
     const state = getCurrentDocumentState();
-    const evidence = state.records?.evidence || [];
+    const evidence = state.records?.evidence ?? activeEntry.mission.evidence ?? [];
     evidenceStrip.replaceChildren();
     evidence.forEach((item, index) => {
       const figure = document.createElement('figure');
@@ -1035,6 +1087,7 @@
   function selectMission(entry) {
     activeEntry = entry;
     const { mission, dlc } = entry;
+    const visibleMission = displayedMission(mission);
     const id = reportId(entry);
     document.getElementById('archive-side-title').textContent = mission.name;
     document.getElementById('archive-side-id').textContent = id;
@@ -1042,19 +1095,75 @@
     const status = statusFor(entry);
     document.getElementById('archive-side-status').innerHTML = `<span class="archive-status-dot ${status.className}"></span> ${status.label}`;
     document.getElementById('archive-report-title')?.removeAttribute('id');
-    document.getElementById('archive-location-name').textContent = mission.name;
+    document.getElementById('archive-location-name').textContent = visibleMission.siteName || mission.name;
+    document.getElementById('archive-location-address').textContent = visibleMission.location || 'NON RENSEIGNÉE';
     document.getElementById('archive-report-id').textContent = id;
     document.querySelectorAll('.archive-page-footer-id').forEach(element => { element.textContent = `RÉF. ${id}`; });
-    document.getElementById('archive-summary').textContent = mission.brief || `Intervention du LSPD menée dans le cadre de l’opération « ${mission.name} ». Les unités engagées ont sécurisé la zone, traité les menaces identifiées et placé les éléments collectés sous scellés.`;
-    document.getElementById('archive-civilian-count').textContent = String((mission.civilians || []).length || 11);
-    document.getElementById('archive-suspect-count').textContent = String((mission.suspects || []).length || 18);
+    document.getElementById('archive-summary').textContent = visibleMission.brief || 'Briefing non disponible dans les données sources.';
+    document.getElementById('archive-civilian-count').textContent = String((mission.civilians || []).length);
+    document.getElementById('archive-suspect-count').textContent = String((mission.suspects || []).length);
+    renderSourceFields(visibleMission);
     renderList(search.value);
     renderEvidence(entry);
-    renderReportPeople(entry);
+    renderReportPeople({ ...entry, mission: visibleMission });
     renderTimeline(entry);
     applyDocumentOverrides();
     document.title = `${mission.name} · Archives LSPD`;
     app.dataset.dlc = dlc.id;
+  }
+
+  function renderSourceFields(mission) {
+    const unknown = 'NON RENSEIGNÉ DANS LA SOURCE';
+    const date = mission.date ? readableDate(mission.date) : unknown;
+    const metadata = document.querySelectorAll('.archive-report-id dd');
+    metadata[1].textContent = date;
+    metadata[1].previousElementSibling.textContent = 'Date de l’opération';
+    const parent = document.querySelector('.archive-parent');
+    parent.querySelector('strong').textContent = mission.caseName || mission.name;
+    parent.querySelector('small').textContent = mission.faction || unknown;
+    const units = document.querySelector('.archive-report-grid section:nth-child(5) ul');
+    units.replaceChildren(Object.assign(document.createElement('li'), { textContent: unknown }));
+    const results = document.querySelectorAll('.archive-report-grid table tr');
+    results[0].querySelector('th').textContent = 'Suspects identifiés';
+    results[1].querySelector('th').textContent = 'Civils identifiés';
+    results[2].querySelector('th').textContent = 'Victimes — bilan';
+    results[2].querySelector('td').textContent = unknown;
+    results[3].querySelector('td').textContent = unknown;
+    results[4].querySelector('th').textContent = 'Preuves documentées';
+    results[4].querySelector('td').textContent = String((mission.evidence || []).length);
+    document.querySelectorAll('.archive-approval strong').forEach(element => { element.textContent = unknown; });
+    document.querySelector('.archive-signature').textContent = '';
+    document.querySelectorAll('.archive-custody p').forEach(element => { element.textContent = unknown; });
+    const custody = document.querySelectorAll('[aria-labelledby="archive-evidence-page-title"] .archive-fixed-fields strong');
+    custody.forEach(element => { element.textContent = unknown; });
+    document.querySelector('[aria-labelledby="archive-evidence-page-title"] .archive-large-field p').textContent = unknown;
+    const labels = ['SYNTHÈSE DE LA MISSION', 'ORGANISATIONS MENTIONNÉES', 'HEURE DE L’OPÉRATION', 'OBJECTIFS', 'APPELS 911', 'DESCRIPTION DES LIEUX'];
+    const values = [mission.synopsis, mission.faction, mission.time, mission.objectives, mission.calls, mission.mapNotes];
+    document.querySelectorAll('.archive-analysis-grid section').forEach((section, index) => {
+      section.querySelector('h3').textContent = labels[index];
+      section.querySelector('p').textContent = values[index] || unknown;
+    });
+    let attribution = document.getElementById('archive-source-attribution');
+    if (!attribution) {
+      attribution = document.createElement('section');
+      attribution.id = 'archive-source-attribution';
+      document.querySelector('.archive-analysis-grid').after(attribution);
+    }
+    attribution.replaceChildren();
+    for (const [heading, content] of [['DOCUMENTS ET MÉDIAS', mission.media], ['TRANSCRIPTIONS DES DOCUMENTS', mission.mediaTranscript], ['CONTEXTE — SYNTHÈSE DU WIKI', mission.story]]) {
+      if (content) attribution.append(Object.assign(document.createElement('h3'), { textContent: heading }), Object.assign(document.createElement('p'), { textContent: content }));
+    }
+    if (mission.wikiUrl && /^https:\/\/ready-or-not\.fandom\.com\/wiki\//.test(mission.wikiUrl)) {
+      const link = Object.assign(document.createElement('a'), { href: mission.wikiUrl, textContent: 'Source : Ready or Not Wiki · contributeurs · CC BY-SA', target: '_blank', rel: 'noopener noreferrer' });
+      attribution.append(link, Object.assign(document.createElement('p'), { textContent: 'Textes importés du wiki, mise en forme adaptée. Les transcriptions du wiki peuvent différer des dialogues du jeu. Sans traduction disponible, le texte original est conservé.' }));
+    } else attribution.textContent = 'Aucune fiche wiki importée pour ce dossier.';
+    const adminFields = document.querySelectorAll('[aria-labelledby="archive-admin-page-title"] .archive-fixed-fields strong');
+    [2, 3].forEach(index => { adminFields[index].textContent = unknown; });
+    adminFields[4].textContent = date;
+    adminFields[4].previousElementSibling.textContent = 'Date de l’opération';
+    adminFields[5].textContent = mission.wikiRevision ? `WIKI · RÉVISION ${mission.wikiRevision}` : unknown;
+    document.querySelectorAll('.archive-revision-table tbody td').forEach(element => { element.textContent = unknown; });
+    document.querySelectorAll('.archive-signature-block strong').forEach(element => { element.textContent = unknown; });
   }
 
   search.addEventListener('input', event => {
@@ -1115,6 +1224,18 @@
     openModule(button.dataset.archiveTab);
   }));
 
+  translationToggle?.addEventListener('click', () => {
+    localStorage.setItem(REPORT_TRANSLATION_KEY, String(!translationEnabled()));
+    syncTranslationControls();
+    selectMission(activeEntry);
+  });
+  translationSelect?.addEventListener('change', event => {
+    localStorage.setItem(TRANSLATION_LANGUAGE_KEY, event.target.value);
+    syncTranslationControls();
+    if (translationEnabled()) selectMission(activeEntry);
+  });
+
+  syncTranslationControls();
   selectMission(activeEntry);
   const savedAgent = CONNECTED_AGENTS.find(agent => agent.id === activeAgentId) || CONNECTED_AGENTS[0];
   document.getElementById('archive-agent-name').textContent = savedAgent.name;

@@ -603,12 +603,20 @@ button.archive-module-card:hover { border-color: var(--archive-blue); background
   text-transform: uppercase;
 }
 .archive-viewer-toolbar > div { display: flex; align-items: center; gap: 6px; }
+.archive-viewer-toolbar .archive-viewer-heading { display: flex; align-items: center; gap: 12px; }
+.archive-viewer-toolbar .archive-language-toggle { height: 24px; padding: 0 8px 0 5px; border-color: #53616a; background: #192126; font-size: 9px; letter-spacing: .04em; }
+.archive-viewer-toolbar .archive-language-toggle[aria-checked="true"] { border-color: #487da4; background: #254f70; }
+.archive-language-switch { position: relative; width: 24px; height: 12px; border: 1px solid #69767e; border-radius: 8px; background: #11181c; }
+.archive-language-switch::after { position: absolute; top: 2px; left: 2px; width: 6px; height: 6px; border-radius: 50%; background: #aeb8bd; content: ""; transition: transform .15s ease; }
+.archive-language-toggle[aria-checked="true"] .archive-language-switch::after { background: #fff; transform: translateX(12px); }
 .archive-viewer-toolbar > button:last-child { justify-self: end; }
 .archive-viewer-toolbar button { display: inline-flex; align-items: center; gap: 4px; height: 25px; padding: 0 8px; border: 1px solid transparent; background: transparent; color: #edf1f2; cursor: pointer; font-family: var(--archive-sans); font-size: 11px; }
 .archive-viewer-toolbar button:hover { border-color: #63717a; background: rgba(255,255,255,.08); }
 .archive-viewer-toolbar #archive-edit-control.active { border-color: #a98542; background: #735326; color: white; }
 .archive-viewer-toolbar .material-symbols-outlined { font-size: 16px; }
 .archive-tool-divider { width: 1px; height: 18px; margin: 0 5px; background: #64717a; }
+.archive-language-settings { max-width: 680px; }
+.archive-language-settings .edit-input { width: min(360px, 100%); margin-top: 8px; }
 
 .archive-pdf-viewport {
   display: flex;
@@ -1206,3 +1214,35 @@ button.archive-module-card:hover { border-color: var(--archive-blue); background
 .archive-print-release small { margin-top: 2px; color: #525c61; font-size: 9px; }
 #archive-print-sent-close { min-width: 150px; height: 38px; margin-top: 24px; border: 1px solid #173b59; background: #244d70; color: white; cursor: pointer; font-family: var(--archive-condensed); font-size: 10px; text-transform: uppercase; }
 @media (max-width: 760px) { .archive-print-layout { grid-template-columns: 1fr; } .archive-print-preview { display: none; } }
+
+/* Complete source transcripts may exceed a single printed sheet. */
+.archive-app.detail-view .archive-report,
+.archive-app.detail-view .archive-timeline,
+.archive-app.detail-view .archive-pdf-page { height: auto; overflow: visible; padding-bottom: 70px; }
+#archive-source-attribution { margin: 20px 0; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+#archive-source-attribution h3 { margin-bottom: 8px; }
+#archive-source-attribution a { color: inherit; text-decoration: underline; }
+.archive-analysis-grid p, #archive-summary { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Preserve the document style while giving source paragraphs room to breathe. */
+.archive-readable-text { white-space: pre-line; overflow-wrap: anywhere; text-align: left; }
+.archive-report-grid #archive-summary { padding: 18px 20px; font-size: 12px; line-height: 1.8; }
+.archive-readable-text b { font-weight: 700; }
+.archive-text-heading { display: inline-block; margin: 12px 0 5px; font-weight: 700; }
+.archive-text-bullet { display: inline-block; padding-left: 14px; text-indent: -14px; }
+.archive-app.detail-view .archive-analysis-grid { grid-template-columns: 1fr 1fr; gap: 18px; }
+.archive-app.detail-view .archive-analysis-grid section { padding: 18px 20px; min-height: 0; }
+.archive-app.detail-view .archive-analysis-grid section:nth-child(n+4) { grid-column: 1 / -1; }
+.archive-app.detail-view .archive-analysis-grid h3 { margin: 0; padding-bottom: 10px; border-bottom: 1px solid #aaa89f; letter-spacing: .6px; }
+.archive-app.detail-view .archive-analysis-grid p { margin-top: 14px; color: #393b37; font-size: 12px; line-height: 1.8; }
+.archive-app.detail-view .archive-entity-grid { grid-template-columns: 1fr; }
+.archive-app.detail-view .archive-entity-grid .archive-record-card { grid-template-columns: 112px minmax(0, 1fr); min-height: 170px; }
+.archive-app.detail-view .archive-record-copy { padding: 18px 20px !important; }
+.archive-app.detail-view .archive-record-copy small { color: #393b37; font-size: 11px; line-height: 1.75; }
+.archive-app.detail-view .archive-evidence-page-grid { grid-template-columns: 1fr; }
+.archive-app.detail-view .archive-evidence-page-grid figcaption { padding: 18px 20px; }
+.archive-app.detail-view .archive-evidence-page-grid figcaption span { font-size: 11px; line-height: 1.75; }
+#archive-source-attribution { font-size: 12px; line-height: 1.8; }
+#archive-source-attribution > h3 { margin: 26px 0 12px; padding-bottom: 10px; border-bottom: 1px solid #aaa89f; color: #233f63; font-size: 11px; letter-spacing: .6px; }
+#archive-source-attribution > p { margin: 0 0 18px; }
+#archive-source-attribution > a { display: inline-block; margin: 24px 0 10px; font-size: 11px; }
