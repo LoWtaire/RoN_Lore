@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
-import bcrypt from "bcrypt";
+import { createEmailAuth } from "./email-auth.js";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import sanitizeHtml from "sanitize-html";
@@ -23,6 +23,7 @@ const DEFAULT_FRONTEND_ORIGINS = [
 
 const app = express();
 const activeSessions = new Map();
+const emailAuth = createEmailAuth();
 
 function getAllowedFrontendOrigins() {
   const envOrigins = (process.env.FRONTEND_ORIGIN || "")
@@ -72,9 +73,9 @@ const loginLimiter = rateLimit({
   message: { error: "Too many login attempts" }
 });
 
-const loginSchema = z.object({
-  password: z.string().min(12).max(256)
-}).strict();
+const emailSchema = z.object({ email: z.string().trim().email().max(254).transform(value => value.toLowerCase()) }).strict();
+const loginSchema = emailSchema.extend({ code: z.string().regex(/^\d{6}$/) }).strict();
+const emailRequestLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false, message: { error: "Too many code requests" } });
 
 const presenceSchema = z.object({
   missionId: z.string().min(1).max(120),
@@ -140,35 +141,6 @@ function requiredEnv(name) {
     throw new Error(`Missing required environment variable: ${name}`);
   }
   return value;
-}
-
-function getEditorUsers() {
-  const usersJson = process.env.EDITOR_USERS;
-
-  if (usersJson) {
-    const parsed = JSON.parse(usersJson);
-    if (!Array.isArray(parsed)) {
-      throw new Error("EDITOR_USERS must be a JSON array");
-    }
-
-    return parsed.map((user, index) => {
-      if (!user || typeof user !== "object" || !user.name || !user.passwordHash) {
-        throw new Error(`Invalid editor user at index ${index}`);
-      }
-
-      return {
-        name: String(user.name),
-        passwordHash: String(user.passwordHash)
-      };
-    });
-  }
-
-  return [
-    {
-      name: process.env.EDITOR_NAME || "Admin",
-      passwordHash: requiredEnv("EDITOR_PASSWORD_HASH")
-    }
-  ];
 }
 
 function getSteamCreatorsConfig() {
@@ -571,6 +543,16 @@ app.post(
   }
 );
 
+app.post('/auth/request-code', emailRequestLimiter, asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const parsed = emailSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid email' });
+  if (!emailAuth.configured()) return res.status(503).json({ error: 'Email authentication is not configured' });
+  try { await emailAuth.request(parsed.data.email); }
+  catch { return res.status(503).json({ error: 'Email delivery unavailable' }); }
+  res.json({ ok: true });
+}));
+
 app.post(
   "/auth/login",
   loginLimiter,
@@ -581,20 +563,11 @@ app.post(
       return;
     }
 
-    const editorUsers = getEditorUsers();
-
-    let authenticatedUser = null;
-    for (const user of editorUsers) {
-      if (await bcrypt.compare(parsedBody.data.password, user.passwordHash)) {
-        authenticatedUser = user;
-        break;
-      }
-    }
-
-    if (!authenticatedUser) {
-      res.status(401).json({ error: "Invalid credentials" });
+    if (!emailAuth.verify(parsedBody.data.email, parsedBody.data.code)) {
+      res.status(401).json({ error: "Invalid or expired code" });
       return;
     }
+    const authenticatedUser = { name: parsedBody.data.email };
 
     const token = createEditorSessionToken(authenticatedUser.name);
     const session = getSessionPayload(token);

@@ -176,6 +176,8 @@ const settingsTabs = document.querySelectorAll('.settings-tab[data-settings-page
 const creatorGrid = document.getElementById('creator-grid');
 const adminSessionSummary = document.getElementById('admin-session-summary');
 const adminLoginForm = document.getElementById('admin-login-form');
+const adminEmail = document.getElementById('admin-email');
+const adminRequestCode = document.getElementById('admin-request-code');
 const adminPassword = document.getElementById('admin-password');
 const adminLoginSubmit = document.getElementById('admin-login-submit');
 const adminLoginMessage = document.getElementById('admin-login-message');
@@ -507,7 +509,7 @@ async function refreshAdminSession() {
   }
 }
 
-async function loginAdmin(password) {
+async function loginAdmin(email, code) {
   if (!hasConfiguredApiBase()) {
     throw new Error('URL du Web Service Render non configurée.');
   }
@@ -519,12 +521,12 @@ async function loginAdmin(password) {
       Accept: 'application/json',
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ password })
+    body: JSON.stringify({ email, code })
   });
 
   if (!response.ok) {
     if (response.status === 401) {
-      throw new Error('Mot de passe incorrect.');
+      throw new Error('Code incorrect ou expiré. Demande un nouveau code.');
     }
     if (response.status === 404) {
       throw new Error('Route auth introuvable. Vérifie que l’URL pointe vers le Web Service Render, pas le Static Site.');
@@ -5106,6 +5108,87 @@ settingsBg.addEventListener('click', e => {
   if (e.target === settingsBg) closeSettingsPanel();
 });
 
+const mailboxStorageKey = 'ron-lore-admin-mailbox-url';
+const mailboxOpen = document.getElementById('admin-mailbox-open');
+const mailboxConfigure = document.getElementById('admin-mailbox-configure');
+const mailboxSettings = document.getElementById('admin-mailbox-settings');
+const mailboxUrl = document.getElementById('admin-mailbox-url');
+const mailboxSave = document.getElementById('admin-mailbox-save');
+
+function parseMailboxUrl(value) {
+  try {
+    const url = new URL(value.trim());
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return '';
+    return url.href;
+  } catch { return ''; }
+}
+
+function showMailboxLink(url) {
+  mailboxOpen.hidden = !url;
+  if (url) mailboxOpen.href = url;
+  else mailboxOpen.removeAttribute('href');
+  mailboxUrl.value = url;
+  mailboxConfigure.textContent = url ? 'Modifier le lien' : 'Configurer ma messagerie';
+}
+
+try { showMailboxLink(parseMailboxUrl(localStorage.getItem(mailboxStorageKey) || '')); }
+catch { showMailboxLink(''); }
+
+mailboxConfigure.addEventListener('click', () => {
+  mailboxSettings.hidden = !mailboxSettings.hidden;
+  mailboxUrl.disabled = mailboxSettings.hidden;
+  if (!mailboxSettings.hidden) mailboxUrl.focus();
+});
+mailboxUrl.addEventListener('input', () => mailboxUrl.setCustomValidity(''));
+mailboxUrl.addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); mailboxSave.click(); }
+});
+mailboxSave.addEventListener('click', () => {
+  const url = parseMailboxUrl(mailboxUrl.value);
+  mailboxUrl.setCustomValidity(url ? '' : 'Saisis un lien web valide commençant par https:// ou http://.');
+  if (!mailboxUrl.reportValidity()) return;
+  try {
+    localStorage.setItem(mailboxStorageKey, url);
+    showMailboxLink(url);
+    mailboxSettings.hidden = true;
+    mailboxUrl.disabled = true;
+    setAdminLoginMessage('Lien de messagerie enregistré dans ce navigateur.', 'success');
+  } catch {
+    setAdminLoginMessage('Le navigateur ne permet pas de conserver ce lien. Autorise le stockage local puis réessaie.', 'error');
+  }
+});
+
+adminRequestCode.addEventListener('click', async () => {
+  if (!adminEmail.reportValidity()) return;
+  adminRequestCode.disabled = true;
+  setAdminLoginMessage('Envoi du code en cours...');
+  try {
+    if (!hasConfiguredApiBase()) throw new Error('URL du serveur non configurée.');
+    const response = await fetch(getApiUrl('/auth/request-code'), {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email: adminEmail.value.trim() })
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      let message;
+      if (response.status === 404) message = 'Le backend Render ne dispose pas encore de la connexion par e-mail. Déploie la nouvelle version du backend.';
+      else if (response.status === 429) message = 'Trop de demandes. Réessaie dans 15 minutes.';
+      else if (body.error === 'Email authentication is not configured') message = 'Configuration Render incomplète : vérifie ADMIN_EMAILS, RESEND_API_KEY et AUTH_EMAIL_FROM sur le Web Service backend.';
+      else if (body.error === 'Email delivery unavailable') message = 'Le serveur n’a pas pu envoyer le code via Resend. Vérifie la clé API, l’expéditeur et les journaux Resend.';
+      else message = 'Demande de code refusée par le serveur (HTTP ' + response.status + '). Vérifie les logs Render.';
+      throw new Error(message);
+    }
+    setAdminLoginMessage('Si cette adresse est autorisée, un code a été envoyé. Vérifie aussi les spams. Pour renvoyer un code, attends une minute.', 'success');
+    adminPassword.value = '';
+    adminPassword.focus();
+  } catch (error) {
+    setAdminLoginMessage(error.message, 'error');
+  } finally {
+    adminRequestCode.disabled = false;
+  }
+});
+
 adminLoginForm.addEventListener('submit', async e => {
   e.preventDefault();
   const password = adminPassword.value;
@@ -5115,7 +5198,7 @@ adminLoginForm.addEventListener('submit', async e => {
   setAdminLoginMessage('');
 
   try {
-    await loginAdmin(password);
+    await loginAdmin(adminEmail.value.trim(), password);
     if (!requireAdmin()) throw new Error('Session administrateur refusée.');
     setAdminLoginMessage('Connexion administrateur active.', 'success');
   } catch (error) {

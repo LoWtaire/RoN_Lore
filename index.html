@@ -418,9 +418,27 @@
         <div id="settings-page-login" class="settings-page">
           <div id="admin-session-summary" class="settings-summary">Mode lecture publique</div>
           <form id="admin-login-form" class="admin-login-form" autocomplete="off">
-            <label class="edit-label" for="admin-password">Mot de passe administrateur</label>
+            <label class="edit-label" for="admin-email">Adresse e-mail administrateur</label>
             <div class="admin-login-row">
-              <input id="admin-password" class="edit-input" type="password" autocomplete="current-password" required>
+              <input id="admin-email" class="edit-input" type="email" autocomplete="email" required maxlength="254">
+              <button id="admin-request-code" class="control-btn" type="button">Recevoir un code</button>
+            </div>
+            <p>Reçois un code à usage unique, valable 10 minutes.</p>
+            <div class="admin-login-row">
+              <a id="admin-mailbox-open" class="control-btn" target="_blank" rel="noopener noreferrer" hidden>Ouvrir ma messagerie</a>
+              <button id="admin-mailbox-configure" class="control-btn" type="button">Configurer ma messagerie</button>
+            </div>
+            <div id="admin-mailbox-settings" hidden>
+              <label class="edit-label" for="admin-mailbox-url">Lien web de ta messagerie</label>
+              <div class="admin-login-row">
+                <input id="admin-mailbox-url" class="edit-input" type="url" placeholder="https://mail.google.com/" aria-describedby="admin-mailbox-hint" disabled>
+                <button id="admin-mailbox-save" class="control-btn" type="button">Enregistrer</button>
+              </div>
+              <p id="admin-mailbox-hint">Ce lien est conservé uniquement dans ce navigateur.</p>
+            </div>
+            <label class="edit-label" for="admin-password">Code reçu par e-mail</label>
+            <div class="admin-login-row">
+              <input id="admin-password" class="edit-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required>
               <button id="admin-login-submit" class="control-btn danger" type="submit">Connexion</button>
             </div>
             <div id="admin-login-message" class="admin-login-message" role="status" aria-live="polite"></div>
