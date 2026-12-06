@@ -39,22 +39,31 @@
 
   const translationLanguage = () => localStorage.getItem(TRANSLATION_LANGUAGE_KEY) || 'fr';
   const translationEnabled = () => localStorage.getItem(REPORT_TRANSLATION_KEY) === 'true';
+  const reportLanguage = () => translationEnabled() ? translationLanguage() : 'en';
 
   function displayedMission(mission) {
-    const translated = translationEnabled();
-    const language = translationLanguage();
-    if (translated && mission.translations?.[language]) return { ...mission, ...mission.translations[language] };
-    // Keep the source text when no verified translation exists.
-    return mission;
+    const language = reportLanguage();
+    if (language === 'en') return mission;
+    const translation = mission.translations?.[language] || {};
+    const visible = { ...mission };
+    // Imported wiki prose belongs to English only. Partial translations must
+    // never fall back to English for a missing field.
+    for (const field of ['brief', 'synopsis', 'objectives', 'calls', 'media', 'mapNotes', 'story', 'mediaTranscript', 'faction']) visible[field] = translation[field] || '';
+    for (const type of ['civilians', 'suspects']) visible[type] = translation[type] ?? (mission[type] || []).map(person => ({ ...person, desc: '' }));
+    visible.evidence = translation.evidence ?? (mission.evidence || []).map((item, index) => ({ ...item, name: `Pièce à conviction ${index + 1}`, desc: '' }));
+    return visible;
   }
 
   function syncTranslationControls() {
-    const enabled = translationEnabled();
+    const enabled = reportLanguage() !== 'en';
     const language = translationLanguage();
     translationToggle?.setAttribute('aria-checked', String(enabled));
     translationToggle?.setAttribute('title', enabled ? 'Afficher le document original en anglais' : 'Afficher la traduction du rapport');
-    if (translationLabel) translationLabel.textContent = enabled ? `Traduit · ${language.toUpperCase()}` : 'Original · EN';
-    if (translationSelect) translationSelect.value = language;
+    if (translationLabel) translationLabel.textContent = enabled
+      ? `${activeEntry.mission.translations?.[language] ? 'Traduit' : 'À traduire'} · ${language.toUpperCase()}`
+      : 'Original · EN';
+    if (translationSelect) translationSelect.value = reportLanguage();
+    window.RON_I18N?.setLanguage(reportLanguage());
   }
 
   function readEvidenceRegistry() {
@@ -164,10 +173,41 @@
   window.addEventListener('ron-lore:creators-loaded', event => applySteamCreatorPortraits(event.detail));
 
   const CONNECTED_AGENTS = [
-    { id: 'loriqueee', name: 'AGT. LORIQUEEE', unit: 'ARCHIVES · CONCEPTION', accent: '#417326', theme: 'light' },
-    { id: 'aurum', name: 'AGT. AURUM', unit: 'ARCHIVES · RECHERCHE', accent: '#732673', theme: 'dark' },
+    { id: 'loriqueee', name: 'AGT. LORIQUEEE', unit: 'LIGHT MODE', accent: '#417326', theme: 'light' },
+    { id: 'aurum', name: 'AGT. AURUM', unit: 'DARK MODE', accent: '#732673', theme: 'dark' },
     { id: 'judge', name: 'CDR. “JUDGE” BEAUMONT', unit: 'D-PLATOON · SWAT', accent: '#8b2d25', theme: 'fisa' }
   ];
+  const CUSTOM_PROFILE_KEY = 'ronLoreCustomProfileV1';
+  const PROFILE_RANKS = ['AGT', 'DET', 'SGT', 'LTN', 'CPT', 'CDR', 'COL', 'CHF'];
+  const PROFILE_ROLES = {
+    AGT: [{ value: 'patrol', label: 'Agent de patrouille' }, { value: 'swat', label: 'Agent SWAT' }, { value: 'archives', label: 'Agent des archives' }],
+    DET: [{ value: 'criminal', label: 'Enquêteur criminel' }, { value: 'narcotics', label: 'Enquêteur aux stupéfiants' }, { value: 'internal', label: 'Enquêteur aux affaires internes' }],
+    SGT: [{ value: 'patrol', label: 'Sergent de patrouille' }, { value: 'swat', label: 'Sergent SWAT' }, { value: 'training', label: 'Sergent instructeur' }],
+    LTN: [{ value: 'patrol', label: 'Lieutenant de patrouille' }, { value: 'swat', label: 'Lieutenant SWAT' }, { value: 'investigations', label: 'Lieutenant des enquêtes' }],
+    CPT: [{ value: 'precinct', label: 'Capitaine de commissariat' }, { value: 'swat', label: 'Capitaine SWAT' }, { value: 'investigations', label: 'Capitaine des enquêtes' }],
+    CDR: [{ value: 'operations', label: 'Commandant des opérations' }, { value: 'swat', label: 'Commandant SWAT' }],
+    COL: [{ value: 'operations', label: 'Colonel des opérations' }, { value: 'command', label: 'Colonel d’état-major' }],
+    CHF: [{ value: 'chief', label: 'Chef de police' }]
+  };
+  const profileRole = (rank, title) => (PROFILE_ROLES[rank] || PROFILE_ROLES.AGT).find(role => role.value === title) || (PROFILE_ROLES[rank] || PROFILE_ROLES.AGT)[0];
+  function readCustomProfile() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CUSTOM_PROFILE_KEY) || 'null');
+      if (!saved || typeof saved.name !== 'string' || !saved.name.trim()) return null;
+      const legacy = saved.name.trim().match(/^(AGT|DET|SGT|LTN|CPT|CDR|COL|CHF)\.?\s+(.+)$/i);
+      const rank = PROFILE_RANKS.includes(saved.rank) ? saved.rank : (legacy?.[1].toUpperCase() || 'AGT');
+      const agentName = (typeof saved.agentName === 'string' && saved.agentName.trim() ? saved.agentName : legacy?.[2] || saved.name).trim().slice(0, 60).toUpperCase();
+      const role = profileRole(rank, saved.title);
+      return {
+        id: 'custom', rank, agentName, name: `${rank}. ${agentName}`,
+        title: role.value, unit: role.label.toUpperCase(),
+        theme: saved.theme === 'dark' ? 'dark' : 'light',
+        language: saved.language === 'fr' ? 'fr' : 'en'
+      };
+    } catch { return null; }
+  }
+  let customProfile = readCustomProfile();
+  const connectedAgents = () => [...CONNECTED_AGENTS, ...(customProfile ? [customProfile] : [])];
   const agentToggle = document.getElementById('archive-agent-toggle');
   const agentMenu = document.getElementById('archive-agent-menu');
   let activeAgentId = localStorage.getItem('ronLoreConnectedAgent') || CONNECTED_AGENTS[0].id;
@@ -178,7 +218,7 @@
   const readableDate = value => {
     if (!value) return 'Date non renseignée';
     const date = new Date(`${value} 00:00:00`);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(reportLanguage() === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' });
   };
 
   function closeAgentMenu({ restoreFocus = false } = {}) {
@@ -188,32 +228,114 @@
   }
 
   function selectConnectedAgent(agentId) {
-    const agent = CONNECTED_AGENTS.find(item => item.id === agentId) || CONNECTED_AGENTS[0];
+    const agent = connectedAgents().find(item => item.id === agentId) || CONNECTED_AGENTS[0];
     activeAgentId = agent.id;
     localStorage.setItem('ronLoreConnectedAgent', agent.id);
     document.getElementById('archive-agent-name').textContent = agent.name;
     document.getElementById('archive-agent-unit').textContent = agent.unit;
-    app.style.setProperty('--agent-accent', agent.accent);
+    document.getElementById('archive-agent-name').setAttribute('data-no-i18n', '');
+    document.getElementById('archive-agent-unit').removeAttribute('data-no-i18n');
+    app.style.setProperty('--agent-accent', agent.id === 'custom' ? (agent.theme === 'dark' ? '#732673' : '#417326') : agent.accent);
     document.documentElement.dataset.agentTheme = agent.theme;
+    if (agent.id === 'custom') {
+      localStorage.setItem(TRANSLATION_LANGUAGE_KEY, agent.language);
+      localStorage.setItem(REPORT_TRANSLATION_KEY, String(agent.language !== 'en'));
+      syncTranslationControls();
+      selectMission(activeEntry);
+      if (currentView === 'reports') renderReportBrowser(search.value);
+    }
     renderAgentMenu();
-    closeAgentMenu({ restoreFocus: true });
+    closeAgentMenu({ restoreFocus: !document.getElementById('settings-bg').classList.contains('open') });
     if (agent.id === 'judge') openRestrictedAccess();
     else if (currentView === 'restricted') openReports('all');
   }
 
   function renderAgentMenu() {
     agentMenu.replaceChildren();
-    CONNECTED_AGENTS.forEach(agent => {
+    connectedAgents().forEach(agent => {
       const option = document.createElement('button');
       option.type = 'button';
       option.className = 'archive-agent-option';
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', String(agent.id === activeAgentId));
-      option.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">badge</span><span><strong>${escapeHtml(agent.name)}</strong><small>${escapeHtml(agent.unit)}</small></span>${agent.id === activeAgentId ? '<span class="material-symbols-outlined archive-agent-check" aria-hidden="true">check</span>' : '<span></span>'}`;
+      option.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">badge</span><span><strong data-no-i18n>${escapeHtml(agent.name)}</strong><small>${escapeHtml(agent.unit)}</small></span>${agent.id === activeAgentId ? '<span class="material-symbols-outlined archive-agent-check" aria-hidden="true">check</span>' : '<span></span>'}`;
       option.addEventListener('click', () => selectConnectedAgent(agent.id));
       agentMenu.appendChild(option);
     });
   }
+
+  const profileForm = document.getElementById('archive-profile-form');
+  const profileFields = Object.fromEntries(['rank', 'name', 'unit', 'theme', 'language'].map(key => [key, document.getElementById(`archive-profile-${key}`)]));
+  const profileMessage = document.getElementById('archive-profile-message');
+  const profileDelete = document.getElementById('archive-profile-delete');
+  function updateProfileRoles(title = profileFields.unit.value) {
+    const roles = PROFILE_ROLES[profileFields.rank.value] || PROFILE_ROLES.AGT;
+    profileFields.unit.replaceChildren(...roles.map(role => Object.assign(document.createElement('option'), { value: role.value, textContent: role.label })));
+    profileFields.unit.value = profileRole(profileFields.rank.value, title).value;
+    profileFields.unit.disabled = roles.length === 1;
+    document.getElementById('archive-profile-role-hint').hidden = roles.length !== 1;
+  }
+  function previewCustomProfile() {
+    const name = profileFields.name.value.trim().toUpperCase() || window.RON_I18N?.t('VOTRE NOM') || 'YOUR NAME';
+    document.getElementById('archive-profile-preview-name').textContent = `${profileFields.rank.value}. ${name}`;
+    document.getElementById('archive-profile-preview-unit').textContent = profileRole(profileFields.rank.value, profileFields.unit.value).label.toUpperCase();
+    const preview = document.getElementById('archive-profile-preview');
+    preview.dataset.theme = profileFields.theme.value;
+  }
+  function fillCustomProfile() {
+    const profile = customProfile || { rank: 'AGT', agentName: '', unit: '', theme: document.documentElement.dataset.agentTheme === 'dark' ? 'dark' : 'light', language: reportLanguage() };
+    Object.entries(profileFields).forEach(([key, field]) => { if (key !== 'unit') field.value = key === 'name' ? profile.agentName : profile[key]; });
+    updateProfileRoles(profile.title);
+    profileDelete.hidden = !customProfile;
+    previewCustomProfile();
+  }
+  function rememberCustomLanguage() {
+    if (activeAgentId !== 'custom' || !customProfile) return;
+    customProfile = { ...customProfile, language: reportLanguage() };
+    try { localStorage.setItem(CUSTOM_PROFILE_KEY, JSON.stringify(customProfile)); } catch {
+      profileMessage.textContent = 'Impossible d’enregistrer le profil dans ce navigateur.';
+    }
+    profileFields.language.value = customProfile.language;
+  }
+  profileForm.addEventListener('input', () => {
+    profileFields.name.setCustomValidity('');
+    profileMessage.textContent = '';
+    previewCustomProfile();
+  });
+  profileFields.rank.addEventListener('change', () => { updateProfileRoles(); previewCustomProfile(); });
+  document.querySelector('[data-settings-page="profile"]').addEventListener('click', fillCustomProfile);
+  profileForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = profileFields.name.value.trim().toUpperCase();
+    if (!name) {
+      profileFields.name.setCustomValidity(window.RON_I18N?.t('Renseignez un nom d’agent.') || 'Renseignez un nom d’agent.');
+      profileFields.name.reportValidity();
+      return;
+    }
+    const rank = PROFILE_RANKS.includes(profileFields.rank.value) ? profileFields.rank.value : 'AGT';
+    const role = profileRole(rank, profileFields.unit.value);
+    const profile = { id: 'custom', rank, agentName: name, name: `${rank}. ${name}`, title: role.value, unit: role.label.toUpperCase(), theme: profileFields.theme.value, language: profileFields.language.value };
+    try { localStorage.setItem(CUSTOM_PROFILE_KEY, JSON.stringify(profile)); } catch {
+      profileMessage.textContent = 'Impossible d’enregistrer le profil dans ce navigateur.';
+      return;
+    }
+    customProfile = profile;
+    profileFields.name.value = name;
+    selectConnectedAgent('custom');
+    profileDelete.hidden = false;
+    profileMessage.textContent = 'Profil enregistré et activé.';
+  });
+  profileDelete.addEventListener('click', () => {
+    try { localStorage.removeItem(CUSTOM_PROFILE_KEY); } catch {
+      profileMessage.textContent = 'Impossible d’enregistrer le profil dans ce navigateur.';
+      return;
+    }
+    customProfile = null;
+    if (activeAgentId === 'custom') selectConnectedAgent('loriqueee');
+    else renderAgentMenu();
+    fillCustomProfile();
+    profileMessage.textContent = 'Profil supprimé.';
+  });
 
   function openReports(collectionId = activeCollection) {
     if (activeAgentId === 'judge') { openRestrictedAccess(); return; }
@@ -669,12 +791,22 @@
 
   function getCurrentDocumentState() {
     const store = readDocumentStore();
-    return store[reportId(activeEntry)] || { texts: {}, images: {} };
+    const state = store[reportId(activeEntry)] || { texts: {}, images: {} };
+    if (reportLanguage() === 'en') return state;
+    const localized = state.translations?.[reportLanguage()] || {};
+    return { ...state, texts: localized.texts || {}, records: localized.records || {} };
   }
 
   function saveCurrentDocumentState(state) {
     const store = readDocumentStore();
-    store[reportId(activeEntry)] = state;
+    if (reportLanguage() === 'en') store[reportId(activeEntry)] = state;
+    else {
+      const original = store[reportId(activeEntry)] || {};
+      store[reportId(activeEntry)] = {
+        ...state, texts: original.texts || {}, records: original.records || {},
+        translations: { ...original.translations, [reportLanguage()]: { texts: state.texts || {}, records: state.records || {} } }
+      };
+    }
     localStorage.setItem(DOCUMENT_STORE_KEY, JSON.stringify(store));
   }
 
@@ -844,7 +976,8 @@
       const type = event.target.dataset.recordType;
       const index = Number(event.target.dataset.recordIndex);
       state.records ||= {};
-      state.records[type] ||= type === 'evidence' ? (activeEntry.mission.evidence || []).map(item => ({ ...item })) : getReportPeople(type, type === 'civil' ? activeEntry.mission.civilians : activeEntry.mission.suspects);
+      const visibleMission = displayedMission(activeEntry.mission);
+      state.records[type] ||= type === 'evidence' ? (visibleMission.evidence || []).map(item => ({ ...item })) : getReportPeople(type, type === 'civil' ? visibleMission.civilians : visibleMission.suspects);
       if (state.records[type][index]) {
         state.records[type][index][event.target.dataset.recordField] = event.target.textContent;
         if (type === 'civil' || type === 'suspect') syncReportPersonRecord(state.records[type][index], type, state.images?.[`${type}-${index}`]);
@@ -864,7 +997,8 @@
       const type = deleteButton.dataset.deleteRecord;
       const index = Number(deleteButton.dataset.recordIndex);
       state.records ||= {};
-      state.records[type] ||= type === 'evidence' ? (activeEntry.mission.evidence || []).map(item => ({ ...item })) : getReportPeople(type, type === 'civil' ? activeEntry.mission.civilians : activeEntry.mission.suspects);
+      const visibleMission = displayedMission(activeEntry.mission);
+      state.records[type] ||= type === 'evidence' ? (visibleMission.evidence || []).map(item => ({ ...item })) : getReportPeople(type, type === 'civil' ? visibleMission.civilians : visibleMission.suspects);
       if (Array.isArray(state.records?.[type])) state.records[type].splice(index, 1);
       saveCurrentDocumentState(state);
       if (type === 'evidence') renderEvidence();
@@ -928,9 +1062,10 @@
   function addPersonBlock(type) {
     const state = getCurrentDocumentState();
     state.records ||= {};
-    const missionPeople = type === 'civil' ? activeEntry.mission.civilians : activeEntry.mission.suspects;
+    const visibleMission = displayedMission(activeEntry.mission);
+    const missionPeople = type === 'civil' ? visibleMission.civilians : visibleMission.suspects;
     state.records[type] ||= getReportPeople(type, missionPeople);
-    const record = { name: type === 'civil' ? 'NOUVEAU CIVIL' : 'NOUVEAU SUSPECT', desc: type === 'civil' ? 'DESCRIPTION DU CIVIL NON RENSEIGNÉE' : 'DESCRIPTION DU SUSPECT NON RENSEIGNÉE', image: '', _custom: true };
+    const record = { name: window.RON_I18N?.t(type === 'civil' ? 'NOUVEAU CIVIL' : 'NOUVEAU SUSPECT') || 'NEW PERSON', desc: window.RON_I18N?.t(type === 'civil' ? 'DESCRIPTION DU CIVIL NON RENSEIGNÉE' : 'DESCRIPTION DU SUSPECT NON RENSEIGNÉE') || '', image: '', _custom: true };
     syncReportPersonRecord(record, type);
     state.records[type].push(record);
     saveCurrentDocumentState(state);
@@ -1006,8 +1141,8 @@
   function addEvidenceBlock() {
     const state = getCurrentDocumentState();
     state.records ||= {};
-    state.records.evidence ||= (activeEntry.mission.evidence || []).map(item => ({ ...item }));
-    state.records.evidence.push({ name: 'NOUVELLE PREUVE', desc: 'DESCRIPTION DE LA PIÈCE NON RENSEIGNÉE', ref: 'RÉF. NON RENSEIGNÉE', _custom: true });
+    state.records.evidence ||= (displayedMission(activeEntry.mission).evidence || []).map(item => ({ ...item }));
+    state.records.evidence.push({ name: window.RON_I18N?.t('NOUVELLE PREUVE') || 'NEW EVIDENCE', desc: window.RON_I18N?.t('DESCRIPTION DE LA PIÈCE NON RENSEIGNÉE') || '', ref: window.RON_I18N?.t('RÉF. NON RENSEIGNÉE') || '', _custom: true });
     saveCurrentDocumentState(state);
     renderEvidence();
     applyDocumentOverrides();
@@ -1017,7 +1152,7 @@
 
   function renderEvidence() {
     const state = getCurrentDocumentState();
-    const evidence = state.records?.evidence ?? activeEntry.mission.evidence ?? [];
+    const evidence = state.records?.evidence ?? displayedMission(activeEntry.mission).evidence ?? [];
     evidenceStrip.replaceChildren();
     evidence.forEach((item, index) => {
       const figure = document.createElement('figure');
@@ -1065,8 +1200,10 @@
   }
 
   function renderReportPeople(entry) {
-    fillReportPeople('archive-report-suspects', entry.mission.suspects || [], 'DESCRIPTION DU SUSPECT NON RENSEIGNÉE', 'suspect');
-    fillReportPeople('archive-report-civilians', entry.mission.civilians || [], 'DESCRIPTION DU CIVIL NON RENSEIGNÉE', 'civil');
+    const visibleMission = displayedMission(entry.mission);
+    const untranslated = reportLanguage() !== 'en';
+    fillReportPeople('archive-report-suspects', visibleMission.suspects || [], untranslated ? 'TRADUCTION NON DISPONIBLE' : 'DESCRIPTION DU SUSPECT NON RENSEIGNÉE', 'suspect');
+    fillReportPeople('archive-report-civilians', visibleMission.civilians || [], untranslated ? 'TRADUCTION NON DISPONIBLE' : 'DESCRIPTION DU CIVIL NON RENSEIGNÉE', 'civil');
   }
 
   function renderTimeline(entry) {
@@ -1078,7 +1215,8 @@
       card.type = 'button';
       card.className = `archive-timeline-card${itemIndex === 1 ? ' active' : ''}`;
       const thumb = safeImageSource(item.mission.thumb);
-      card.innerHTML = `<small>${itemIndex === 0 ? 'Opération précédente' : itemIndex === 1 ? 'Opération actuelle' : 'Opération suivante'}</small><div>${thumb ? `<img src="${escapeHtml(thumb)}" alt="">` : ''}<span><strong>${escapeHtml(item.mission.name)}</strong><small>${escapeHtml(readableDate(item.mission.date))}</small><small>Liens établis</small></span></div><em>${itemIndex === 1 ? 'Rapport actuel' : 'Voir le rapport'}</em>`;
+      card.innerHTML = `${thumb ? `<img src="${escapeHtml(thumb)}" alt="">` : ''}<span class="archive-operation-copy"><small class="archive-operation-position">${itemIndex === 0 ? 'Opération précédente' : itemIndex === 1 ? 'Opération actuelle' : 'Opération suivante'}</small><strong>${escapeHtml(item.mission.name)}</strong><small class="archive-operation-date">${escapeHtml(readableDate(item.mission.date))} · ${escapeHtml(item.dlc.name)}</small></span><span class="archive-operation-action"><span>${itemIndex === 1 ? 'Rapport actuel' : 'Voir le rapport'}</span>${itemIndex !== 1 ? '<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>' : ''}</span>`;
+      if (itemIndex === 1) { card.setAttribute('aria-current', 'true'); card.disabled = true; }
       card.addEventListener('click', () => openDetail(item));
       timelineCards.appendChild(card);
     });
@@ -1086,6 +1224,7 @@
 
   function selectMission(entry) {
     activeEntry = entry;
+    syncTranslationControls();
     const { mission, dlc } = entry;
     const visibleMission = displayedMission(mission);
     const id = reportId(entry);
@@ -1099,13 +1238,14 @@
     document.getElementById('archive-location-address').textContent = visibleMission.location || 'NON RENSEIGNÉE';
     document.getElementById('archive-report-id').textContent = id;
     document.querySelectorAll('.archive-page-footer-id').forEach(element => { element.textContent = `RÉF. ${id}`; });
-    document.getElementById('archive-summary').textContent = visibleMission.brief || 'Briefing non disponible dans les données sources.';
+    document.getElementById('archive-summary').textContent = visibleMission.brief || (reportLanguage() === 'en' ? 'Briefing non disponible dans les données sources.' : 'Traduction non disponible pour ce briefing.');
+    pdfViewport.setAttribute('lang', reportLanguage());
     document.getElementById('archive-civilian-count').textContent = String((mission.civilians || []).length);
     document.getElementById('archive-suspect-count').textContent = String((mission.suspects || []).length);
     renderSourceFields(visibleMission);
     renderList(search.value);
     renderEvidence(entry);
-    renderReportPeople({ ...entry, mission: visibleMission });
+    renderReportPeople(entry);
     renderTimeline(entry);
     applyDocumentOverrides();
     document.title = `${mission.name} · Archives LSPD`;
@@ -1155,7 +1295,7 @@
     }
     if (mission.wikiUrl && /^https:\/\/ready-or-not\.fandom\.com\/wiki\//.test(mission.wikiUrl)) {
       const link = Object.assign(document.createElement('a'), { href: mission.wikiUrl, textContent: 'Source : Ready or Not Wiki · contributeurs · CC BY-SA', target: '_blank', rel: 'noopener noreferrer' });
-      attribution.append(link, Object.assign(document.createElement('p'), { textContent: 'Textes importés du wiki, mise en forme adaptée. Les transcriptions du wiki peuvent différer des dialogues du jeu. Sans traduction disponible, le texte original est conservé.' }));
+      attribution.append(link, Object.assign(document.createElement('p'), { textContent: 'Textes du wiki réservés à la version anglaise, mise en forme adaptée. Les transcriptions du wiki peuvent différer des dialogues du jeu. Les traductions sont renseignées séparément.' }));
     } else attribution.textContent = 'Aucune fiche wiki importée pour ce dossier.';
     const adminFields = document.querySelectorAll('[aria-labelledby="archive-admin-page-title"] .archive-fixed-fields strong');
     [2, 3].forEach(index => { adminFields[index].textContent = unknown; });
@@ -1225,23 +1365,36 @@
   }));
 
   translationToggle?.addEventListener('click', () => {
+    if (!translationEnabled() && translationLanguage() === 'en') localStorage.setItem(TRANSLATION_LANGUAGE_KEY, 'fr');
     localStorage.setItem(REPORT_TRANSLATION_KEY, String(!translationEnabled()));
+    rememberCustomLanguage();
     syncTranslationControls();
     selectMission(activeEntry);
   });
   translationSelect?.addEventListener('change', event => {
     localStorage.setItem(TRANSLATION_LANGUAGE_KEY, event.target.value);
+    localStorage.setItem(REPORT_TRANSLATION_KEY, String(event.target.value !== 'en'));
+    rememberCustomLanguage();
     syncTranslationControls();
-    if (translationEnabled()) selectMission(activeEntry);
+    selectMission(activeEntry);
+    if (currentView === 'reports') renderReportBrowser(search.value);
   });
 
+  const savedAgent = connectedAgents().find(agent => agent.id === activeAgentId) || CONNECTED_AGENTS[0];
+  activeAgentId = savedAgent.id;
+  if (savedAgent.id === 'custom') {
+    localStorage.setItem(TRANSLATION_LANGUAGE_KEY, savedAgent.language);
+    localStorage.setItem(REPORT_TRANSLATION_KEY, String(savedAgent.language !== 'en'));
+  }
   syncTranslationControls();
   selectMission(activeEntry);
-  const savedAgent = CONNECTED_AGENTS.find(agent => agent.id === activeAgentId) || CONNECTED_AGENTS[0];
   document.getElementById('archive-agent-name').textContent = savedAgent.name;
   document.getElementById('archive-agent-unit').textContent = savedAgent.unit;
-  app.style.setProperty('--agent-accent', savedAgent.accent);
+  document.getElementById('archive-agent-name').setAttribute('data-no-i18n', '');
+  document.getElementById('archive-agent-unit').removeAttribute('data-no-i18n');
+  app.style.setProperty('--agent-accent', savedAgent.id === 'custom' ? (savedAgent.theme === 'dark' ? '#732673' : '#417326') : savedAgent.accent);
   document.documentElement.dataset.agentTheme = savedAgent.theme;
+  fillCustomProfile();
   renderAgentMenu();
   if (window.__ronLoreSteamCreators) applySteamCreatorPortraits(window.__ronLoreSteamCreators);
   else if (typeof loadSteamCreators === 'function') loadSteamCreators({ render: false });

@@ -1,0 +1,41 @@
+const { test, expect } = require('@playwright/test');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+
+if (process.env.RON_TEST_BROWSER) test.use({ launchOptions: { executablePath: process.env.RON_TEST_BROWSER } });
+
+test('intro fades out automatically, returns on refresh and has no skip button', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.clock.install();
+  await page.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
+  const splash = page.locator('#archive-splash');
+  await expect(splash).toBeVisible();
+  await expect(splash.locator('button')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('splash-desktop.png'), animations: 'disabled' });
+  await page.clock.runFor(1600);
+  await expect(page.locator('#archive-splash-title')).toHaveText("Connection successful");
+  await expect(page.locator('#archive-splash-status')).toHaveText("Access to archives granted");
+  await expect(page.locator('.archive-splash-confirmation')).toHaveCSS('opacity', '1');
+  await expect(splash).not.toHaveClass(/is-leaving/);
+  await page.screenshot({ path: test.info().outputPath('splash-success-desktop.png'), animations: 'disabled' });
+  await page.clock.runFor(1400);
+  await expect(splash).toHaveClass(/is-leaving/);
+  await page.clock.runFor(700);
+  await expect(splash).not.toBeVisible();
+  await expect(page.locator('.archive-brand')).toBeFocused();
+  await page.reload();
+  await expect(splash).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(splash).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('splash-mobile.png'), animations: 'disabled' });
+  await page.clock.runFor(1600);
+  await expect(page.locator('#archive-splash-title')).toHaveText("Connection successful");
+  await page.screenshot({ path: test.info().outputPath('splash-success-mobile.png'), animations: 'disabled' });
+  await page.clock.runFor(1500);
+  await expect(splash).not.toBeVisible();
+  await page.reload();
+  await page.keyboard.press('Escape');
+  await expect(splash).not.toBeVisible();
+});

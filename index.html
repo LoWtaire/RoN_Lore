@@ -30,6 +30,21 @@
 </head>
 <body>
 
+<dialog id="archive-splash" class="archive-splash" aria-labelledby="archive-splash-title" aria-describedby="archive-splash-description">
+  <div class="archive-splash-content">
+    <span class="archive-splash-kicker">LOS SUEÑOS POLICE DEPARTMENT</span>
+    <div class="archive-splash-emblem" aria-hidden="true">
+      <img class="archive-splash-seal" src="assets/creator-lspd.webp" alt="" width="112" height="112">
+      <span class="archive-splash-confirmation material-symbols-outlined">check_circle</span>
+    </div>
+    <span class="archive-splash-rule" aria-hidden="true"></span>
+    <h1 id="archive-splash-title">Archives des opérations</h1>
+    <p id="archive-splash-description">Rapports de mission · Pièces à conviction · Chronologie</p>
+    <div class="archive-splash-opening"><span class="archive-splash-progress" aria-hidden="true"></span><span id="archive-splash-status" role="status" aria-live="polite">Ouverture des archives</span></div>
+  </div>
+  <div class="archive-splash-footer"><span>LSPD · BUREAU DES ARCHIVES</span><span>RON LORE</span></div>
+</dialog>
+
 <div id="archive-app" class="archive-app">
   <header class="archive-topbar">
     <a class="archive-brand" href="#reports" aria-label="Accueil des archives LSPD">
@@ -368,6 +383,7 @@
         <div class="settings-nav-label">Configuration</div>
         <button class="settings-tab" type="button" data-settings-page="tags" data-admin-only hidden><span class="material-symbols-outlined" aria-hidden="true">sell</span> Tags</button>
         <button class="settings-tab" type="button" data-settings-page="language"><span class="material-symbols-outlined" aria-hidden="true">translate</span> Langue</button>
+        <button class="settings-tab" type="button" data-settings-page="profile"><span class="material-symbols-outlined" aria-hidden="true">manage_accounts</span> Custom Profil</button>
         <button class="settings-tab active" type="button" data-settings-page="legal"><span class="material-symbols-outlined" aria-hidden="true">gavel</span> Mentions légales</button>
         <div class="settings-nav-label">Accès système</div>
         <button class="settings-tab" type="button" data-settings-page="login"><span class="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span> Connexion</button>
@@ -378,13 +394,50 @@
           <div id="tag-summary-list" class="tag-summary-list"></div>
         </div>
         <div id="settings-page-language" class="settings-page">
-          <div class="settings-summary">Langue des rapports</div>
+          <div class="settings-summary">Langue du site</div>
           <div class="tuto-card archive-language-settings">
-            <h3>Traduction d’affichage</h3>
-            <p>Le document original reste en anglais. Cette préférence définit la langue utilisée lorsque le mode « Traduit » est activé dans le lecteur de rapport.</p>
-            <label class="edit-label" for="archive-translation-language">Langue de traduction</label>
-            <select id="archive-translation-language" class="edit-input"><option value="fr">Français</option></select>
+            <h3>Interface et rapports</h3>
+            <p>La langue choisie s’applique aux menus, aux paramètres, à l’écran d’accueil et aux rapports. Les noms propres et les titres officiels des missions sont conservés.</p>
+            <label class="edit-label" for="archive-translation-language">Langue d’affichage</label>
+            <select id="archive-translation-language" class="edit-input"><option value="en">Anglais (original)</option><option value="fr">Français</option></select>
           </div>
+        </div>
+        <div id="settings-page-profile" class="settings-page">
+          <div class="settings-summary">Custom Profil</div>
+          <form id="archive-profile-form" class="archive-profile-form">
+            <section class="tuto-card archive-profile-identity">
+              <h3>Votre identité d’agent</h3>
+              <p>Choisissez votre identité et vos préférences. Votre profil est enregistré dans ce navigateur.</p>
+              <label class="edit-label" for="archive-profile-name">Nom d’agent</label>
+              <div class="archive-profile-name-row">
+                <label class="sr-only" for="archive-profile-rank">Grade</label>
+                <select id="archive-profile-rank" class="edit-input" data-no-i18n>
+                  <option value="AGT">AGT.</option><option value="DET">DET.</option><option value="SGT">SGT.</option><option value="LTN">LTN.</option><option value="CPT">CPT.</option><option value="CDR">CDR.</option><option value="COL">COL.</option><option value="CHF">CHF.</option>
+                </select>
+                <input id="archive-profile-name" class="edit-input" maxlength="60" placeholder="VOTRE NOM" required autocomplete="nickname">
+              </div>
+              <label class="edit-label" for="archive-profile-unit">Unité ou fonction</label>
+              <select id="archive-profile-unit" class="edit-input"></select>
+              <p id="archive-profile-role-hint" hidden>Fonction attribuée automatiquement pour ce grade.</p>
+              <div id="archive-profile-preview" class="archive-profile-preview" aria-label="Aperçu du profil">
+                <span class="material-symbols-outlined" aria-hidden="true">badge</span>
+                <span><strong id="archive-profile-preview-name" data-no-i18n>AGT. VOTRE NOM</strong><small id="archive-profile-preview-unit">LSPD · ARCHIVES</small></span>
+              </div>
+            </section>
+            <section class="tuto-card archive-profile-preferences">
+              <h3>Vos préférences</h3>
+              <label class="edit-label" for="archive-profile-theme">Thème</label>
+              <select id="archive-profile-theme" class="edit-input"><option value="light">Mode clair</option><option value="dark">Mode sombre</option></select>
+              <label class="edit-label" for="archive-profile-language">Langue du site</label>
+              <select id="archive-profile-language" class="edit-input"><option value="en">Anglais (original)</option><option value="fr">Français</option></select>
+              <p>Le thème et la langue de votre profil sont appliqués lorsque vous le sélectionnez dans le menu des agents.</p>
+            </section>
+            <footer class="archive-profile-actions">
+              <p id="archive-profile-message" role="status" aria-live="polite"></p>
+              <button id="archive-profile-delete" type="button" class="control-btn" hidden>Supprimer le profil</button>
+              <button type="submit" class="control-btn">Enregistrer et utiliser</button>
+            </footer>
+          </form>
         </div>
         <div id="settings-page-legal" class="settings-page active">
           <div class="settings-summary">Mentions légales</div>
@@ -600,7 +653,12 @@
 </div>
 
 <script src="assets/js/wiki-mission-data.js"></script>
+<script src="assets/js/mission-translations.js"></script>
+<script src="assets/js/ui-translations.js"></script>
+<script src="assets/js/i18n.js"></script>
 <script src="assets/js/app.js"></script>
 <script src="assets/js/archive-ui.js"></script>
+<script src="assets/js/archive-select.js"></script>
+<script src="assets/js/splash.js"></script>
 </body>
 </html>

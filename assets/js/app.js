@@ -4,7 +4,8 @@
 //  Each mission: name, date, thumb (URL or local path), tags[], brief, civilians[], suspects[], evidence[]
 // ═══════════════════════════════════════════════════════════════
 function mission(name, tags = [], options = {}) {
-  const wiki = globalThis.WIKI_MISSION_DATA?.[name] || {};
+  const sourceName = name === 'Mirage at the Sea' ? 'Mirage at Sea' : name;
+  const wiki = globalThis.WIKI_MISSION_DATA?.[sourceName] || {};
   return {
     name,
     date: options.date || wiki.date || "",
@@ -28,7 +29,7 @@ function mission(name, tags = [], options = {}) {
     faction: options.faction || wiki.faction || "",
     wikiUrl: wiki.wikiUrl || "",
     wikiRevision: wiki.wikiRevision || null,
-    translations: wiki.translations || {}
+    translations: { ...wiki.translations, ...(globalThis.MISSION_TRANSLATIONS?.[sourceName] ? { fr: globalThis.MISSION_TRANSLATIONS[sourceName] } : {}) }
   };
 }
 
