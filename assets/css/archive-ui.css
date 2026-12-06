@@ -1246,3 +1246,45 @@ button.archive-module-card:hover { border-color: var(--archive-blue); background
 #archive-source-attribution > h3 { margin: 26px 0 12px; padding-bottom: 10px; border-bottom: 1px solid #aaa89f; color: #233f63; font-size: 11px; letter-spacing: .6px; }
 #archive-source-attribution > p { margin: 0 0 18px; }
 #archive-source-attribution > a { display: inline-block; margin: 24px 0 10px; font-size: 11px; }
+/* Admin login action hierarchy */
+#settings-panel #admin-login-form #admin-request-code,
+#settings-panel #admin-login-form #admin-login-submit {
+  min-height:48px; padding:14px 22px; background:#245d86; border:1px solid #377aaa;
+  color:#ffffff; font-weight:700; letter-spacing:1px; box-shadow:0 2px 6px #00000024;
+}
+#settings-panel #admin-login-form #admin-request-code:hover,
+#settings-panel #admin-login-form #admin-login-submit:hover { background:#1b4a6d; border-color:#81b8df; }
+#settings-panel #admin-login-form #admin-login-submit { order:4; }
+#settings-panel #admin-login-form #admin-mailbox-open {
+  min-height:40px; padding:11px 16px; background:#e5f0f7; border:1px solid #7fa8c5;
+  color:#204e70; font-weight:600; box-shadow:none;
+}
+#settings-panel #admin-login-form #admin-mailbox-open:hover { background:#d2e6f4; border-color:#245d86; }
+#settings-panel #admin-login-form #admin-email-save,
+#settings-panel #admin-login-form #admin-mailbox-save {
+  min-height:38px; background:#315f52; border:1px solid #598b7c; color:#ffffff;
+}
+#settings-panel #admin-login-form #admin-email-save:hover,
+#settings-panel #admin-login-form #admin-mailbox-save:hover { background:#244c40; border-color:#83b9a7; }
+#settings-panel #admin-login-form .admin-config-toggle {
+  background:#e8ecee; border-color:#c3cfd5; border-left:3px solid #718c9e; color:#243c4d;
+  transition:background .15s,border-color .15s;
+}
+#settings-panel #admin-login-form .admin-config-toggle small { color:#526675; font-size:13px; }
+#settings-panel #admin-login-form .admin-config-toggle:hover,
+#settings-panel #admin-login-form .admin-config-toggle[aria-expanded="true"] { background:#dae7ef; border-color:#6a99b9; }
+#settings-panel #admin-login-form #admin-code-back {
+  order:5; justify-self:center; min-height:36px; padding:8px 12px; background:transparent;
+  border-color:transparent; color:#536b7d; box-shadow:none; text-decoration:underline; text-underline-offset:4px;
+}
+#settings-panel #admin-login-form #admin-code-back:hover { color:#204e70; background:#245d8610; }
+#settings-panel #admin-login-form :is(button,a):focus-visible { outline:3px solid #679ec5; outline-offset:3px; }
+#settings-panel #admin-login-form button:disabled { opacity:.55; cursor:wait; box-shadow:none; }
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form .admin-config-toggle { background:#202c34; border-color:#425866; border-left-color:#668ba3; color:#e7edf1; }
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form .admin-config-toggle small { color:#b5c5d0; }
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form .admin-config-toggle:hover,
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form .admin-config-toggle[aria-expanded="true"] { background:#2a3d4b; border-color:#739cb8; }
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form #admin-mailbox-open { background:#263f50; border-color:#6089a4; color:#d5eafa; }
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form #admin-mailbox-open:hover { background:#324f63; }
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form #admin-code-back { color:#b7c8d4; }
+:root[data-agent-theme="dark"] #settings-panel #admin-login-form #admin-code-back:hover { background:#ffffff0a; color:#ffffff; }
