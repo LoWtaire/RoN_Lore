@@ -32,3 +32,17 @@ test('resending invalidates the previous code and failed delivery is rejected', 
  await assert.rejects(broken.request('admin@example.org'));
  assert.equal(broken.verify('admin@example.org', '000000'), false);
 });
+
+test('email embeds the white transparent PNG without an external logo URL', async () => {
+ let payload;
+ const auth = createEmailAuth({ env: { ADMIN_EMAILS: 'admin@example.org', RESEND_API_KEY: 'test', AUTH_EMAIL_FROM: 'test@example.org' }, send: async (_, options) => { payload=JSON.parse(options.body); return {ok:true}; } });
+ await auth.request('admin@example.org');
+ const image=payload.attachments[0];
+ assert.ok(payload.html.includes('src="cid:'+image.content_id+'"'));
+ assert.equal(image.content_type,'image/png');
+ const png=Buffer.from(image.content,'base64');
+ assert.equal(png.subarray(1,4).toString(),'PNG');
+ assert.equal(png[25],6); // PNG RGBA, including transparency.
+ assert.ok(!payload.html.includes('creator-lspd.webp'));
+ assert.ok(!payload.html.includes('background-color:#eeece3'));
+});

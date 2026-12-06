@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+
+const sealContent = readFileSync(new URL('./email-assets/lspd-seal-white.png', import.meta.url)).toString('base64');
+
 export function createLoginEmail(code) {
   if (!/^\d{6}$/.test(code)) throw new Error('Invalid login code');
   return {
     subject: 'RoN Lore : ton code de connexion',
+    attachments: [{ filename: 'lspd-seal-white.png', content: sealContent, content_type: 'image/png', content_id: 'ron-lore-white-seal-v1' }],
     text: `RoN Lore
 
 Ton code de connexion :
@@ -27,7 +32,7 @@ Ne partage jamais ce code. Si tu n'as pas demand\u00e9 cette connexion, ignore c
 <p style="margin:0;color:#f0f1ee;font-family:'Oxanium','Trebuchet MS',Arial,sans-serif;font-size:26px;font-weight:700;letter-spacing:1px;">RON LORE</p>
 <p style="margin:8px 0 0;color:#cfdee8;font-size:12px;letter-spacing:1px;">BUREAU DES ARCHIVES</p>
 </td><td width="88" align="right" style="vertical-align:middle;padding-left:12px;">
-<img src="https://ron-lore.online/assets/lspd-seal-white-email.png" alt="LSPD" width="76" height="76" style="display:block;border:0;width:76px;height:76px;">
+<img src="cid:ron-lore-white-seal-v1" alt="LSPD" width="76" height="76" style="display:block;border:0;width:76px;height:76px;">
 </td></tr></table>
 </td></tr>
 <tr><td style="padding:28px;">
