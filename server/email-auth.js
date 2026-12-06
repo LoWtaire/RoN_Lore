@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { createLoginEmail } from './login-email.js';
 
 export function createEmailAuth({ env = process.env, send = fetch, now = Date.now } = {}) {
   const pending = new Map();
@@ -26,7 +27,7 @@ export function createEmailAuth({ env = process.env, send = fetch, now = Date.no
           method: 'POST',
           headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(10_000),
-          body: JSON.stringify({ from: env.AUTH_EMAIL_FROM, to: [email], subject: 'RoN Lore — Code de connexion administrateur', text: `Ton code de connexion RoN Lore : ${code}\n\nValable 10 minutes, une seule fois. Ne partage pas ce code. Si tu n'as pas demandé cette connexion, ignore ce message.` })
+          body: JSON.stringify({ from: env.AUTH_EMAIL_FROM, to: [email], ...createLoginEmail(code) })
         });
         if (!response.ok) throw new Error('Email delivery failed');
       } catch (error) {
