@@ -1,0 +1,34 @@
+const {test,expect}=require('@playwright/test');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+if(process.env.RON_TEST_BROWSER) test.use({launchOptions:{executablePath:process.env.RON_TEST_BROWSER}});
+test('saved login settings and six digit verification',async({page})=>{
+ let payload;
+ await page.route('https://ron-lore-backend.onrender.com/**',async route=>{
+  if(route.request().url().endsWith('/auth/login')) payload=route.request().postDataJSON();
+  await route.fulfill({status:route.request().url().endsWith('/auth/login')?401:200,contentType:'application/json',body:JSON.stringify({authenticated:false,ok:true})});
+ });
+ await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
+ const open=async()=>{await page.locator('#archive-settings').click();await page.locator('[data-settings-page="login"]').click();};
+ await open();
+ await page.locator('#admin-email-configure').click();
+ await page.locator('#admin-email').fill('admin@example.org');
+ await page.locator('#admin-email-save').click();
+ await page.locator('#admin-mailbox-configure').click();
+ await page.locator('#admin-mailbox-url').fill('https://mail.google.com/');
+ await page.locator('#admin-mailbox-save').click();
+ await page.reload();await open();
+ await expect(page.locator('#admin-email-summary')).toHaveText('admin@example.org');
+ await expect(page.locator('#admin-mailbox-summary')).toHaveText('mail.google.com');
+ await page.locator('#admin-request-code').click();
+ await expect(page.locator('#admin-login-info')).toBeHidden();
+ await expect(page.locator('.admin-code-digit')).toHaveCount(6);
+ await page.locator('.admin-code-digit').first().fill('123456');
+ await expect(page.locator('.admin-code-digit').nth(5)).toHaveValue('6');
+ await page.locator('#admin-login-submit').click();
+ await expect.poll(()=>payload).toEqual({email:'admin@example.org',code:'123456'});
+ await expect(page.locator('#admin-login-code')).toBeVisible();
+ await page.locator('#admin-code-back').click();
+ await expect(page.locator('#admin-login-info')).toBeVisible();
+ await expect(page.locator('#admin-login-code')).toBeHidden();
+});

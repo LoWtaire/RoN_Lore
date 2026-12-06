@@ -371,6 +371,8 @@ function setAdminLoginLoading(isLoading) {
     adminLoginSubmit.textContent = isLoading ? 'Connexion...' : 'Connexion';
   }
   if (adminPassword) adminPassword.disabled = isLoading;
+  document.querySelectorAll('.admin-code-digit').forEach(input => { input.disabled = isLoading; });
+  document.getElementById('admin-code-back').disabled = isLoading;
 }
 
 function setAdminSyncLoading(isLoading) {
@@ -5128,7 +5130,7 @@ function showMailboxLink(url) {
   if (url) mailboxOpen.href = url;
   else mailboxOpen.removeAttribute('href');
   mailboxUrl.value = url;
-  mailboxConfigure.textContent = url ? 'Modifier le lien' : 'Configurer ma messagerie';
+  document.getElementById('admin-mailbox-summary').textContent = url ? new URL(url).hostname : '\u00c0 configurer';
 }
 
 try { showMailboxLink(parseMailboxUrl(localStorage.getItem(mailboxStorageKey) || '')); }
@@ -5137,6 +5139,7 @@ catch { showMailboxLink(''); }
 mailboxConfigure.addEventListener('click', () => {
   mailboxSettings.hidden = !mailboxSettings.hidden;
   mailboxUrl.disabled = mailboxSettings.hidden;
+  mailboxConfigure.setAttribute('aria-expanded', String(!mailboxSettings.hidden));
   if (!mailboxSettings.hidden) mailboxUrl.focus();
 });
 mailboxUrl.addEventListener('input', () => mailboxUrl.setCustomValidity(''));
@@ -5151,6 +5154,7 @@ mailboxSave.addEventListener('click', () => {
     localStorage.setItem(mailboxStorageKey, url);
     showMailboxLink(url);
     mailboxSettings.hidden = true;
+    mailboxConfigure.setAttribute('aria-expanded', 'false');
     mailboxUrl.disabled = true;
     setAdminLoginMessage('Lien de messagerie enregistré dans ce navigateur.', 'success');
   } catch {
@@ -5158,8 +5162,85 @@ mailboxSave.addEventListener('click', () => {
   }
 });
 
+const adminInfoStep = document.getElementById('admin-login-info');
+const adminCodeStep = document.getElementById('admin-login-code');
+const emailSettings = document.getElementById('admin-email-settings');
+const emailConfigure = document.getElementById('admin-email-configure');
+const emailSummary = document.getElementById('admin-email-summary');
+const codeDigits = [...document.querySelectorAll('.admin-code-digit')];
+let requestedAdminEmail = '';
+
+function showAdminCodeStep(show) {
+  adminInfoStep.hidden = show;
+  adminCodeStep.hidden = !show;
+  codeDigits.forEach(input => { input.value = ''; input.disabled = !show; });
+  adminPassword.value = '';
+  if (show) codeDigits[0].focus();
+}
+function saveAdminEmail() {
+  if (!adminEmail.value.trim() || !adminEmail.reportValidity()) return false;
+  try { localStorage.setItem('ron-lore-admin-email', adminEmail.value.trim()); }
+  catch { setAdminLoginMessage('Impossible de conserver cette adresse dans ce navigateur.', 'error'); return false; }
+  emailSummary.textContent = adminEmail.value.trim();
+  emailSettings.hidden = true;
+  emailConfigure.setAttribute('aria-expanded', 'false');
+  return true;
+}
+try {
+  const saved = localStorage.getItem('ron-lore-admin-email') || '';
+  adminEmail.value = saved;
+  if (saved && adminEmail.validity.valid) emailSummary.textContent = saved;
+} catch { /* Storage may be unavailable. */ }
+emailConfigure.addEventListener('click', () => {
+  emailSettings.hidden = !emailSettings.hidden;
+  emailConfigure.setAttribute('aria-expanded', String(!emailSettings.hidden));
+  if (!emailSettings.hidden) adminEmail.focus();
+});
+document.getElementById('admin-email-save').addEventListener('click', saveAdminEmail);
+adminEmail.addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); saveAdminEmail(); }
+});
+document.getElementById('admin-code-back').addEventListener('click', () => {
+  showAdminCodeStep(false);
+  setAdminLoginMessage('');
+  adminRequestCode.focus();
+});
+function fillCodeDigits(value, index) {
+  const digits = value.replace(/[^0-9]/g, '').slice(0, 6);
+  if (!digits) { codeDigits[index].value = ''; }
+  else {
+    const start = digits.length === 6 ? 0 : index;
+    [...digits].slice(0, 6 - start).forEach((digit, offset) => { codeDigits[start + offset].value = digit; });
+    codeDigits[Math.min(start + digits.length, 5)].focus();
+  }
+  adminPassword.value = codeDigits.map(input => input.value).join('');
+}
+codeDigits.forEach((input, index) => {
+  input.addEventListener('input', () => fillCodeDigits(input.value, index));
+  input.addEventListener('paste', event => {
+    event.preventDefault(); fillCodeDigits(event.clipboardData.getData('text'), index);
+  });
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Backspace' && !input.value && index > 0) {
+      event.preventDefault(); codeDigits[index - 1].value = ''; codeDigits[index - 1].focus();
+      adminPassword.value = codeDigits.map(digit => digit.value).join('');
+    }
+    if (event.key === 'ArrowLeft' && index > 0) { event.preventDefault(); codeDigits[index - 1].focus(); }
+    if (event.key === 'ArrowRight' && index < 5) { event.preventDefault(); codeDigits[index + 1].focus(); }
+  });
+});
+
 adminRequestCode.addEventListener('click', async () => {
-  if (!adminEmail.reportValidity()) return;
+  if (!adminEmail.value.trim() || !adminEmail.validity.valid) {
+    emailSettings.hidden = false;
+    emailConfigure.setAttribute('aria-expanded', 'true');
+    adminEmail.focus(); adminEmail.reportValidity(); return;
+  }
+  if (!saveAdminEmail()) return;
+  const email = adminEmail.value.trim();
+  adminEmail.disabled = true;
+  emailConfigure.disabled = true;
   adminRequestCode.disabled = true;
   setAdminLoginMessage('Envoi du code en cours...');
   try {
@@ -5167,7 +5248,7 @@ adminRequestCode.addEventListener('click', async () => {
     const response = await fetch(getApiUrl('/auth/request-code'), {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ email: adminEmail.value.trim() })
+      body: JSON.stringify({ email })
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
@@ -5180,25 +5261,32 @@ adminRequestCode.addEventListener('click', async () => {
       throw new Error(message);
     }
     setAdminLoginMessage('Si cette adresse est autorisée, un code a été envoyé. Vérifie aussi les spams. Pour renvoyer un code, attends une minute.', 'success');
-    adminPassword.value = '';
-    adminPassword.focus();
+    requestedAdminEmail = email;
+    document.getElementById('admin-code-recipient').textContent = 'Code demand\u00e9 pour ' + email;
+    showAdminCodeStep(true);
   } catch (error) {
     setAdminLoginMessage(error.message, 'error');
   } finally {
     adminRequestCode.disabled = false;
+    adminEmail.disabled = false;
+    emailConfigure.disabled = false;
   }
 });
 
 adminLoginForm.addEventListener('submit', async e => {
   e.preventDefault();
   const password = adminPassword.value;
-  if (!password) return;
+  if (adminCodeStep.hidden) { e.preventDefault(); adminRequestCode.click(); return; }
+  if (!/^\d{6}$/.test(password)) {
+    setAdminLoginMessage('Saisis les six chiffres du code.', 'error');
+    (codeDigits.find(input => !input.value) || codeDigits[0]).focus(); return;
+  }
 
   setAdminLoginLoading(true);
   setAdminLoginMessage('');
 
   try {
-    await loginAdmin(adminEmail.value.trim(), password);
+    await loginAdmin(requestedAdminEmail, password);
     if (!requireAdmin()) throw new Error('Session administrateur refusée.');
     setAdminLoginMessage('Connexion administrateur active.', 'success');
   } catch (error) {
@@ -5209,7 +5297,7 @@ adminLoginForm.addEventListener('submit', async e => {
   }
 });
 
-adminLogout.addEventListener('click', logoutAdmin);
+adminLogout.addEventListener('click', async () => { await logoutAdmin(); showAdminCodeStep(false); });
 adminSyncLocal?.addEventListener('click', () => syncLocalStorageFromBackend());
 adminPushDb?.addEventListener('click', pushMissionDbMap);
 adminAutoSync?.addEventListener('change', e => {
